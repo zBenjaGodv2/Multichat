@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <title>MultiChat · YouTube + Kick</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            surface: '#0b0e14',
+            card: '#131823',
+            cardHover: '#1a2130',
+            line: '#222b3d',
+            yt: '#ff0033',
+            kick: '#53fc18'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background-color: #0b0e14;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    #chatFeed {
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+    #chatFeed::-webkit-scrollbar { width: 5px; }
+    #chatFeed::-webkit-scrollbar-track { background: transparent; }
+    #chatFeed::-webkit-scrollbar-thumb { background: #263044; border-radius: 99px; }
+
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: msgIn 0.2s ease-out; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .dot-live { animation: pulseDot 1.8s infinite ease-in-out; }
+
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .safe-top { padding-top: max(0.6rem, env(safe-area-inset-top)); }
+
+    .badge-yt {
+      background: rgba(255, 0, 51, 0.16);
+      color: #ff4d6d;
+      border: 1px solid rgba(255, 0, 51, 0.35);
+    }
+    .badge-kick {
+      background: rgba(83, 252, 24, 0.14);
+      color: #53fc18;
+      border: 1px solid rgba(83, 252, 24, 0.35);
+    }
+    .msg-yt { border-left: 3px solid #ff0033; }
+    .msg-kick { border-left: 3px solid #53fc18; }
+    .msg-super {
+      background: linear-gradient(90deg, rgba(250, 204, 21, 0.16), rgba(19, 24, 35, 0.95));
+      border-left: 3px solid #facc15;
+    }
+    .msg-pinned-highlight {
+      box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.55) inset;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full">
+
+  <!-- HEADER COMPACTO -->
+  <header class="safe-top bg-surface/95 backdrop-blur-md border-b border-line px-3 pb-2.5 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-yt via-slate-700 to-kick p-[1.5px] shrink-0">
+        <div class="w-full h-full bg-surface rounded-[10px] flex items-center justify-center">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </div>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <h1 class="text-sm font-bold tracking-tight text-white truncate">MultiChat</h1>
+          <span id="modePill" class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">Demo</span>
+        </div>
+        <div class="flex items-center gap-2.5 text-[11px] text-slate-400">
+          <span class="flex items-center gap-1">
+            <span id="ytDot" class="w-1.5 h-1.5 rounded-full bg-yt dot-live"></span>
+            <span id="ytStatusText">YT</span>
+          </span>
+          <span class="flex items-center gap-1">
+            <span id="kickDot" class="w-1.5 h-1.5 rounded-full bg-kick dot-live"></span>
+            <span id="kickStatusText">Kick</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnToggleMode" type="button" class="h-8 px-2.5 rounded-lg bg-card border border-line text-[11px] font-semibold text-slate-200 hover:bg-cardHover active:scale-95 transition">
+        Ir en vivo
+      </button>
+      <button id="btnSettings" type="button" aria-label="Configuración" class="w-8 h-8 rounded-lg bg-card border border-line flex items-center justify-center text-slate-300 hover:text-white hover:bg-cardHover active:scale-95 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- BARRA DE FILTROS -->
+  <div class="bg-surface border-b border-line px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-10">
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <button type="button" data-filter="all" class="filter-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-900 border-white whitespace-nowrap">
+        Todos <span id="countAll" class="opacity-70 ml-0.5">0</span>
+      </button>
+      <button type="button" data-filter="youtube" class="filter-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-card text-slate-300 border-line hover:bg-cardHover whitespace-nowrap">
+        <span class="inline-block w-1.5 h-1.5 rounded-full bg-yt mr-1"></span>YouTube <span id="countYt" class="opacity-70 ml-0.5">0</span>
+      </button>
+      <button type="button" data-filter="kick" class="filter-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-card text-slate-300 border-line hover:bg-cardHover whitespace-nowrap">
+        <span class="inline-block w-1.5 h-1.5 rounded-full bg-kick mr-1"></span>Kick <span id="countKick" class="opacity-70 ml-0.5">0</span>
+      </button>
+    </div>
+    <div class="flex items-center gap-1 shrink-0">
+      <button id="btnFontDown" type="button" aria-label="Reducir texto" class="w-7 h-7 rounded-md bg-card border border-line text-[11px] font-bold text-slate-300 hover:text-white active:scale-95">A-</button>
+      <button id="btnFontUp" type="button" aria-label="Aumentar texto" class="w-7 h-7 rounded-md bg-card border border-line text-[11px] font-bold text-slate-300 hover:text-white active:scale-95">A+</button>
+    </div>
+  </div>
+
+  <!-- COMENTARIO FIJADO -->
+  <div id="pinnedBar" class="hidden shrink-0 px-3 pt-2 bg-surface z-10">
+    <div class="rounded-xl bg-blue-500/10 border border-blue-400/35 px-3 py-2 flex items-start justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 mb-0.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300">Fijado</span>
+          <span id="pinnedBadge" class="text-[10px] font-bold px-1.5 py-0.2 rounded"></span>
+          <span id="pinnedAuthor" class="text-xs font-semibold text-white truncate"></span>
+        </div>
+        <p id="pinnedText" class="text-xs text-slate-100 leading-snug break-words"></p>
+      </div>
+      <button id="btnUnpin" type="button" aria-label="Quitar fijado" class="w-6 h-6 rounded-md bg-blue-500/20 text-blue-200 hover:bg-blue-500/35 flex items-center justify-center shrink-0 text-sm leading-none">&times;</button>
+    </div>
+  </div>
+
+  <!-- FEED DE MENSAJES -->
+  <main class="relative flex-1 min-h-0">
+    <div id="chatFeed" class="h-full overflow-y-auto px-3 py-2.5 space-y-2">
+      <!-- Los mensajes se renderizan aquí -->
+    </div>
+
+    <!-- BOTÓN FLOTANTE DE NUEVOS MENSAJES -->
+    <button id="btnScrollBottom" type="button" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-lg shadow-black/50 flex items-center gap-1.5 active:scale-95 transition">
+      <span id="unreadText">Nuevos mensajes</span>
+      <span>&#8595;</span>
+    </button>
+  </main>
+
+  <!-- BARRA INFERIOR -->
+  <footer class="safe-bottom bg-surface/95 backdrop-blur-md border-t border-line px-3 pt-2 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-1.5">
+      <button id="btnPause" type="button" class="h-9 px-3 rounded-xl bg-card border border-line text-xs font-semibold text-slate-200 hover:bg-cardHover active:scale-95 transition flex items-center gap-1.5">
+        <span id="pauseIcon">&#10074;&#10074;</span>
+        <span id="pauseLabel">Pausar</span>
+      </button>
+      <button id="btnSimToggle" type="button" class="h-9 px-3 rounded-xl bg-card border border-line text-xs font-semibold text-amber-300 hover:bg-cardHover active:scale-95 transition">
+        Demo: ON
+      </button>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button id="btnSendSample" type="button" class="h-9 px-2.5 rounded-xl bg-card border border-line text-xs font-semibold text-slate-200 hover:bg-cardHover active:scale-95 transition" title="Enviar mensaje de prueba">
+        + Prueba
+      </button>
+      <button id="btnClear" type="button" class="h-9 px-2.5 rounded-xl bg-card border border-line text-xs font-semibold text-rose-300 hover:bg-cardHover active:scale-95 transition" title="Limpiar pantalla">
+        Limpiar
+      </button>
+    </div>
+  </footer>
+
+  <!-- MODAL CONFIGURACIÓN -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm">
+    <div class="w-full sm:max-w-md bg-[#111622] border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-line flex items-center justify-between">
+        <h2 class="text-sm font-bold text-white">Configuración</h2>
+        <button id="btnCloseSettings" type="button" class="w-7 h-7 rounded-lg bg-card text-slate-300 hover:text-white flex items-center justify-center text-lg leading-none">&times;</button>
+      </div>
+
+      <!-- Tabs del modal -->
+      <div class="px-4 pt-2.5 flex gap-2 border-b border-line">
+        <button type="button" data-tab="channels" class="modal-tab pb-2 text-xs font-semibold border-b-2 border-white text-white">Canales</button>
+        <button type="button" data-tab="appearance" class="modal-tab pb-2 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200">Apariencia</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4">
+        <!-- TAB CANALES -->
+        <div id="tabChannels" class="space-y-3.5">
+          <p class="text-[11px] leading-relaxed text-slate-400 bg-card/80 border border-line rounded-xl p-2.5">
+            En vista previa funciona en <strong class="text-amber-300">Modo Demo</strong>. Cuando alojes el servidor Node.js incluido (por ejemplo gratis en Render o en tu PC), pega su URL HTTPS abajo para recibir los comentarios reales.
+          </p>
+
+          <div>
+            <label for="inputServerUrl" class="block text-[11px] font-semibold text-slate-300 mb-1">URL del servidor puente (opcional)</label>
+            <input id="inputServerUrl" type="url" placeholder="https://tu-multichat.onrender.com" class="w-full h-9 px-3 rounded-lg bg-surface border border-line text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 pt-1 border-t border-line">
+            <div>
+              <label for="inputKickSlug" class="block text-[11px] font-semibold text-kick mb-1">Kick · Nombre del canal (slug)</label>
+              <input id="inputKickSlug" type="text" placeholder="ej: tuamigo" class="w-full h-9 px-3 rounded-lg bg-surface border border-line text-xs text-white placeholder-slate-500 focus:outline-none focus:border-kick" />
+            </div>
+            <div>
+              <label for="inputKickRoom" class="block text-[11px] font-semibold text-slate-300 mb-1">Kick · Chatroom ID (opcional)</label>
+              <input id="inputKickRoom" type="text" placeholder="ej: 1234567" class="w-full h-9 px-3 rounded-lg bg-surface border border-line text-xs text-white placeholder-slate-500 focus:outline-none focus:border-kick" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 pt-1 border-t border-line">
+            <div>
+              <label for="inputYtVideo" class="block text-[11px] font-semibold text-yt mb-1">YouTube · Video ID del directo</label>
+              <input id="inputYtVideo" type="text" placeholder="ej: dQw4w9WgXcQ" class="w-full h-9 px-3 rounded-lg bg-surface border border-line text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yt" />
+            </div>
+            <div>
+              <label for="inputYtKey" class="block text-[11px] font-semibold text-slate-300 mb-1">YouTube · API Key (solo si la envías al servidor)</label>
+              <input id="inputYtKey" type="password" placeholder="AIza..." class="w-full h-9 px-3 rounded-lg bg-surface border border-line text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yt" />
+            </div>
+          </div>
+
+          <button id="btnSaveChannels" type="button" class="w-full h-10 rounded-xl bg-white text-slate-950 font-bold text-xs hover:bg-slate-200 active:scale-[0.98] transition">
+            Guardar y conectar
+          </button>
+        </div>
+
+        <!-- TAB APARIENCIA -->
+        <div id="tabAppearance" class="hidden space-y-3.5">
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-semibold text-slate-200">Tamaño de letra</span>
+              <span id="fontSizeLabel" class="text-slate-400 font-mono">15px</span>
+            </div>
+            <input id="rangeFontSize" type="range" min="12" max="24" step="1" value="15" class="w-full accent-blue-500" />
+          </div>
+
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-card border border-line cursor-pointer">
+            <span class="text-xs font-medium text-slate-200">Mostrar hora en cada mensaje</span>
+            <input id="chkTimestamps" type="checkbox" checked class="w-4 h-4 accent-blue-500" />
+          </label>
+
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-card border border-line cursor-pointer">
+            <span class="text-xs font-medium text-slate-200">Modo compacto (más comentarios en pantalla)</span>
+            <input id="chkCompact" type="checkbox" class="w-4 h-4 accent-blue-500" />
+          </label>
+
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-card border border-line cursor-pointer">
+            <span class="text-xs font-medium text-slate-200">Sonido suave en Super Chat</span>
+            <input id="chkSound" type="checkbox" checked class="w-4 h-4 accent-blue-500" />
+          </label>
+
+          <p class="text-[11px] text-slate-400">
+            Consejo: toca cualquier comentario en el feed para <strong>fijarlo arriba</strong> y no perder preguntas mientras juegas.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-200 fixed top-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs font-semibold text-white shadow-xl whitespace-nowrap"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'multichat_yt_kick_prefs_v1';
+      const MAX_MESSAGES = 180;
+
+      const defaultPrefs = {
+        fontSize: 15,
+        showTimestamps: true,
+        compact: false,
+        sound: true,
+        serverUrl: '',
+        kickSlug: '',
+        kickChatroomId: '',
+        ytVideoId: ''
+      };
+
+      let prefs = { ...defaultPrefs };
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) prefs = { ...defaultPrefs, ...JSON.parse(saved) };
+      } catch (_) {}
+
+      const appState = {
+        messages: [],
+        filter: 'all',
+        paused: false,
+        unreadWhilePaused: 0,
+        pinnedId: null,
+        mode: 'demo', // 'demo' | 'live'
+        demoRunning: true,
+        counts: { all: 0, youtube: 0, kick: 0 },
+        eventSource: null,
+        demoTimer: null,
+        audioCtx: null
+      };
+
+      // DOM refs
+      const $ = (id) => document.getElementById(id);
+      const chatFeed = $('chatFeed');
+      const pinnedBar = $('pinnedBar');
+      const pinnedBadge = $('pinnedBadge');
+      const pinnedAuthor = $('pinnedAuthor');
+      const pinnedText = $('pinnedText');
+      const btnScrollBottom = $('btnScrollBottom');
+      const unreadText = $('unreadText');
+      const toastEl = $('toast');
+
+      function savePrefs() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch (_) {}
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 2300);
+      }
+
+      function playChime() {
+        if (!prefs.sound) return;
+        try {
+          if (!appState.audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            appState.audioCtx = new Ctx();
+          }
+          if (appState.audioCtx.state === 'suspended') appState.audioCtx.resume();
+          const osc = appState.audioCtx.createOscillator();
+          const gain = appState.audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, appState.audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, appState.audioCtx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.06, appState.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, appState.audioCtx.currentTime + 0.25);
+          osc.connect(gain);
+          gain.connect(appState.audioCtx.destination);
+          osc.start();
+          osc.stop(appState.audioCtx.currentTime + 0.26);
+        } catch (_) {}
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatTime(iso) {
+        try {
+          const d = new Date(iso);
+          return d.toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' });
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function updateCounters() {
+        $('countAll').textContent = appState.counts.all;
+        $('countYt').textContent = appState.counts.youtube;
+        $('countKick').textContent = appState.counts.kick;
+      }
+
+      function setStatusUI(yt, kick) {
+        const ytDot = $('ytDot');
+        const kickDot = $('kickDot');
+        const ytText = $('ytStatusText');
+        const kickText = $('kickStatusText');
+
+        if (yt) {
+          ytDot.className = `w-1.5 h-1.5 rounded-full ${yt.connected ? 'bg-yt dot-live' : 'bg-slate-500'}`;
+          ytText.textContent = yt.connected ? 'YT' : 'YT off';
+          ytText.title = yt.detail || '';
+        }
+        if (kick) {
+          kickDot.className = `w-1.5 h-1.5 rounded-full ${kick.connected ? 'bg-kick dot-live' : 'bg-slate-500'}`;
+          kickText.textContent = kick.connected ? 'Kick' : 'Kick off';
+          kickText.title = kick.detail || '';
+        }
+      }
+
+      function updateModeUI() {
+        const pill = $('modePill');
+        const toggleBtn = $('btnToggleMode');
+        const simBtn = $('btnSimToggle');
+        if (appState.mode === 'live') {
+          pill.textContent = 'En vivo';
+          pill.className = 'text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+          toggleBtn.textContent = 'Volver a Demo';
+          simBtn.classList.add('hidden');
+        } else {
+          pill.textContent = 'Demo';
+          pill.className = 'text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
+          toggleBtn.textContent = 'Ir en vivo';
+          simBtn.classList.remove('hidden');
+          simBtn.textContent = appState.demoRunning ? 'Demo: ON' : 'Demo: OFF';
+          setStatusUI({ connected: true, detail: 'Simulación' }, { connected: true, detail: 'Simulación' });
+        }
+      }
+
+      function buildMessageElement(msg) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.id = msg.id;
+        card.dataset.platform = msg.platform;
+
+        const isYt = msg.platform === 'youtube';
+        const isSuper = Boolean(msg.superchat);
+        const pad = prefs.compact ? 'px-2.5 py-1.5' : 'px-3 py-2';
+        const borderClass = isSuper ? 'msg-super' : (isYt ? 'msg-yt' : 'msg-kick');
+        const pinnedClass = appState.pinnedId === msg.id ? 'msg-pinned-highlight' : '';
+
+        card.className = `msg-enter w-full text-left rounded-xl bg-card hover:bg-cardHover transition border border-line/70 ${borderClass} ${pinnedClass} ${pad} block`;
+
+        let roleTag = '';
+        if (msg.role === 'owner') {
+          roleTag = '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-yellow-400/20 text-yellow-300 border border-yellow-400/30">HOST</span>';
+        } else if (msg.role === 'mod') {
+          roleTag = '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-300 border border-sky-400/30">MOD</span>';
+        } else if (msg.role === 'vip') {
+          roleTag = '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-400/20 text-purple-300 border border-purple-400/30">VIP</span>';
+        }
+
+        const platformTag = isYt
+          ? '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded badge-yt">YT</span>'
+          : '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded badge-kick">KICK</span>';
+
+        const superTag = isSuper
+          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950 ml-auto">${escapeHtml(msg.superchat)}</span>`
+          : '';
+
+        const timeHtml = prefs.showTimestamps
+          ? `<span class="text-[10px] text-slate-500 ${isSuper ? '' : 'ml-auto'} font-mono shrink-0">${formatTime(msg.timestamp)}</span>`
+          : '';
+
+        card.innerHTML = `
+          <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
+            ${platformTag}
+            ${roleTag}
+            <span class="font-bold truncate max-w-[65%]" style="color:${escapeHtml(msg.color || (isYt ? '#f8fafc' : '#53fc18'))}; font-size: ${Math.max(12, prefs.fontSize - 1)}px">${escapeHtml(msg.author)}</span>
+            ${superTag}
+            ${timeHtml}
+          </div>
+          <p class="text-slate-100 leading-snug break-words" style="font-size:${prefs.fontSize}px">${escapeHtml(msg.text)}</p>
+        `;
+
+        card.addEventListener('click', () => pinMessage(msg.id));
+        return card;
+      }
+
+      function renderAllMessages() {
+        chatFeed.innerHTML = '';
+        const list = appState.filter === 'all'
+          ? appState.messages
+          : appState.messages.filter(m => m.platform === appState.filter);
+
+        if (list.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'h-full flex flex-col items-center justify-center text-center px-6 text-slate-500 gap-2';
+          empty.innerHTML = `
+            <p class="text-sm font-semibold text-slate-300">Esperando comentarios...</p>
+            <p class="text-xs leading-relaxed">${appState.mode === 'demo' ? 'Pulsa "Demo: ON" o "+ Prueba" abajo para ver cómo llegan juntos YouTube y Kick.' : 'Conectado al servidor puente. Los mensajes aparecerán aquí en tiempo real.'}</p>
+          `;
+          chatFeed.appendChild(empty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (const msg of list) frag.appendChild(buildMessageElement(msg));
+        chatFeed.appendChild(frag);
+        if (!appState.paused) scrollToBottom(true);
+      }
+
+      function scrollToBottom(instant = false) {
+        if (instant) {
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+        } else {
+          chatFeed.scrollTo({ top: chatFeed.scrollHeight, behavior: 'smooth' });
+        }
+        appState.unreadWhilePaused = 0;
+        btnScrollBottom.classList.add('hidden');
+      }
+
+      function isNearBottom() {
+        return chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 90;
+      }
+
+      function addMessage(msg) {
+        appState.messages.push(msg);
+        if (appState.messages.length > MAX_MESSAGES) {
+          const removed = appState.messages.shift();
+          if (appState.pinnedId === removed.id) {
+            appState.pinnedId = null;
+            pinnedBar.classList.add('hidden');
+          }
+        }
+        appState.counts.all += 1;
+        if (msg.platform === 'youtube') appState.counts.youtube += 1;
+        if (msg.platform === 'kick') appState.counts.kick += 1;
+        updateCounters();
+
+        if (msg.superchat) playChime();
+
+        const matchesFilter = appState.filter === 'all' || appState.filter === msg.platform;
+        if (!matchesFilter) return;
+
+        // Si había mensaje vacío, limpiar
+        if (chatFeed.children.length === 1 && !chatFeed.firstElementChild.dataset.id) {
+          chatFeed.innerHTML = '';
+        }
+
+        const shouldAutoScroll = !appState.paused && isNearBottom();
+        chatFeed.appendChild(buildMessageElement(msg));
+
+        if (chatFeed.children.length > MAX_MESSAGES) {
+          chatFeed.removeChild(chatFeed.firstElementChild);
+        }
+
+        if (shouldAutoScroll) {
+          scrollToBottom();
+        } else {
+          appState.unreadWhilePaused += 1;
+          unreadText.textContent = appState.unreadWhilePaused === 1
+            ? '1 mensaje nuevo'
+            : `${appState.unreadWhilePaused} mensajes nuevos`;
+          btnScrollBottom.classList.remove('hidden');
+        }
+      }
+
+      function pinMessage(id) {
+        const msg = appState.messages.find(m => m.id === id);
+        if (!msg) return;
+        appState.pinnedId = msg.id;
+        pinnedAuthor.textContent = msg.author;
+        pinnedText.textContent = msg.text;
+        pinnedBadge.textContent = msg.platform === 'youtube' ? 'YT' : 'KICK';
+        pinnedBadge.className = `text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${msg.platform === 'youtube' ? 'badge-yt' : 'badge-kick'}`;
+        pinnedBar.classList.remove('hidden');
+        renderAllMessages();
+        showToast('Comentario fijado arriba');
+      }
+
+      // ==========================================
+      // MODO DEMO (SIMULADOR)
+      // ==========================================
+      const sampleAuthors = [
+        { name: 'NachoUY', platform: 'kick', role: 'vip', color: '#53fc18' },
+        { name: 'CamilaPlays', platform: 'youtube', role: 'mod', color: '#60a5fa' },
+        { name: 'TomiFPS', platform: 'kick', role: 'viewer', color: '#38bdf8' },
+        { name: 'Valen_M', platform: 'youtube', role: 'viewer', color: '#f8fafc' },
+        { name: 'FedeStreamer', platform: 'kick', role: 'mod', color: '#a78bfa' },
+        { name: 'SofiGG', platform: 'youtube', role: 'vip', color: '#f472b6' },
+        { name: 'Mateo99', platform: 'kick', role: 'viewer', color: '#4ade80' },
+        { name: 'LuchoYT', platform: 'youtube', role: 'viewer', color: '#fb923c' }
+      ];
+
+      const sampleTexts = [
+        '¡Hola! Qué bueno verte en multistream hoy',
+        'Desde Kick se escucha perfecto el micro',
+        '¿Jugás unas rankeds después o seguís con esto?',
+        'Tremenda jugada acabás de meter jajaja',
+        'Saludos desde Montevideo, un lujo el directo',
+        '¿Cuál es la sensibilidad que estás usando?',
+        'En YouTube se ve re fluido a 1080p60',
+        'Acabo de llegar, ¿qué me perdí?',
+        '¡Fijate el chat que te preguntaron por el torneo!',
+        'Vamos arriba ese equipo, hoy se gana'
+      ];
+
+      function pushSampleMessage() {
+        const a = sampleAuthors[Math.floor(Math.random() * sampleAuthors.length)];
+        const text = sampleTexts[Math.floor(Math.random() * sampleTexts.length)];
+        const isSuper = a.platform === 'youtube' && Math.random() < 0.09;
+        addMessage({
+          id: `demo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          platform: a.platform,
+          author: a.name,
+          role: a.role,
+          color: a.color,
+          text: isSuper ? '¡Crack total! Seguí así con el canal 💪' : text,
+          superchat: isSuper ? '$ 150 UYU' : null,
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      function startDemoLoop() {
+        stopDemoLoop();
+        if (appState.mode !== 'demo' || !appState.demoRunning) return;
+        const scheduleNext = () => {
+          const delay = 1900 + Math.random() * 2400;
+          appState.demoTimer = setTimeout(() => {
+            if (appState.mode === 'demo' && appState.demoRunning) {
+              pushSampleMessage();
+              scheduleNext();
+            }
+          }, delay);
+        };
+        scheduleNext();
+      }
+
+      function stopDemoLoop() {
+        if (appState.demoTimer) {
+          clearTimeout(appState.demoTimer);
+          appState.demoTimer = null;
+        }
+      }
+
+      // ==========================================
+      // CONEXIÓN EN VIVO (SSE al servidor Node.js)
+      // ==========================================
+      function disconnectLive() {
+        if (appState.eventSource) {
+          try { appState.eventSource.close(); } catch (_) {}
+          appState.eventSource = null;
+        }
+      }
+
+      function getServerBase() {
+        const custom = (prefs.serverUrl || '').trim().replace(/\/+$/, '');
+        if (custom) return custom;
+        // Si se está sirviendo desde el mismo servidor Node.js (http/https)
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          return window.location.origin;
+        }
+        return '';
+      }
+
+      function connectLive() {
+        disconnectLive();
+        stopDemoLoop();
+        const base = getServerBase();
+        // En Canvas preview no hay servidor /api/events real
+        if (!base || base.includes('scf.usercontent') || window.location.protocol === 'file:') {
+          appState.mode = 'demo';
+          updateModeUI();
+          showToast('Configura una URL HTTPS de tu servidor en Ajustes');
+          openSettings('channels');
+          startDemoLoop();
+          return;
+        }
+
+        appState.mode = 'live';
+        updateModeUI();
+        setStatusUI({ connected: false, detail: 'Conectando...' }, { connected: false, detail: 'Conectando...' });
+
+        try {
+          const es = new EventSource(`${base}/api/events`);
+          appState.eventSource = es;
+
+          es.addEventListener('status', (e) => {
+            try {
+              const st = JSON.parse(e.data);
+              setStatusUI(st.youtube, st.kick);
+            } catch (_) {}
+          });
+
+          es.addEventListener('chat', (e) => {
+            try {
+              const msg = JSON.parse(e.data);
+              if (!appState.messages.some(m => m.id === msg.id)) {
+                addMessage(msg);
+              }
+            } catch (_) {}
+          });
+
+          es.onerror = () => {
+            setStatusUI({ connected: false, detail: 'Reconectando...' }, { connected: false, detail: 'Reconectando...' });
+          };
+        } catch (_) {
+          appState.mode = 'demo';
+          updateModeUI();
+          showToast('No se pudo conectar al servidor');
+          startDemoLoop();
+        }
+      }
+
+      // ==========================================
+      // EVENTOS DE INTERFAZ
+      // ==========================================
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appState.filter = btn.dataset.filter;
+          document.querySelectorAll('.filter-btn').forEach(b => {
+            const active = b.dataset.filter === appState.filter;
+            b.className = `filter-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition whitespace-nowrap ${
+              active
+                ? 'bg-white text-slate-900 border-white'
+                : 'bg-card text-slate-300 border-line hover:bg-cardHover'
+            }`;
+          });
+          renderAllMessages();
+        });
+      });
+
+      function setFontSize(val) {
+        prefs.fontSize = Math.max(12, Math.min(24, Number(val) || 15));
+        $('rangeFontSize').value = prefs.fontSize;
+        $('fontSizeLabel').textContent = `${prefs.fontSize}px`;
+        savePrefs();
+        renderAllMessages();
+      }
+
+      $('btnFontDown').addEventListener('click', () => setFontSize(prefs.fontSize - 1));
+      $('btnFontUp').addEventListener('click', () => setFontSize(prefs.fontSize + 1));
+      $('rangeFontSize').addEventListener('input', (e) => setFontSize(e.target.value));
+
+      $('btnUnpin').addEventListener('click', () => {
+        appState.pinnedId = null;
+        pinnedBar.classList.add('hidden');
+        renderAllMessages();
+      });
+
+      $('btnScrollBottom').addEventListener('click', () => scrollToBottom());
+
+      chatFeed.addEventListener('scroll', () => {
+        if (isNearBottom()) {
+          appState.unreadWhilePaused = 0;
+          btnScrollBottom.classList.add('hidden');
+        }
+      });
+
+      $('btnPause').addEventListener('click', () => {
+        appState.paused = !appState.paused;
+        $('pauseLabel').textContent = appState.paused ? 'Reanudar' : 'Pausar';
+        $('pauseIcon').textContent = appState.paused ? '▶' : '❚❚';
+        $('btnPause').classList.toggle('border-amber-400', appState.paused);
+        $('btnPause').classList.toggle('text-amber-300', appState.paused);
+        if (!appState.paused) scrollToBottom();
+      });
+
+      $('btnSimToggle').addEventListener('click', () => {
+        appState.demoRunning = !appState.demoRunning;
+        updateModeUI();
+        if (appState.demoRunning) {
+          pushSampleMessage();
+          startDemoLoop();
+        } else {
+          stopDemoLoop();
+        }
+      });
+
+      $('btnSendSample').addEventListener('click', () => {
+        pushSampleMessage();
+      });
+
+      $('btnClear').addEventListener('click', () => {
+        appState.messages = [];
+        appState.counts = { all: 0, youtube: 0, kick: 0 };
+        appState.pinnedId = null;
+        pinnedBar.classList.add('hidden');
+        updateCounters();
+        renderAllMessages();
+        showToast('Chat limpio');
+      });
+
+      $('btnToggleMode').addEventListener('click', () => {
+        if (appState.mode === 'demo') {
+          connectLive();
+        } else {
+          disconnectLive();
+          appState.mode = 'demo';
+          updateModeUI();
+          startDemoLoop();
+          showToast('Modo Demo activado');
+        }
+      });
+
+      // Modal Configuración
+      function openSettings(tab = 'channels') {
+        $('inputServerUrl').value = prefs.serverUrl || '';
+        $('inputKickSlug').value = prefs.kickSlug || '';
+        $('inputKickRoom').value = prefs.kickChatroomId || '';
+        $('inputYtVideo').value = prefs.ytVideoId || '';
+        $('rangeFontSize').value = prefs.fontSize;
+        $('fontSizeLabel').textContent = `${prefs.fontSize}px`;
+        $('chkTimestamps').checked = prefs.showTimestamps;
+        $('chkCompact').checked = prefs.compact;
+        $('chkSound').checked = prefs.sound;
+
+        switchModalTab(tab);
+        $('settingsModal').classList.remove('hidden');
+      }
+
+      function switchModalTab(tab) {
+        const isChannels = tab === 'channels';
+        $('tabChannels').classList.toggle('hidden', !isChannels);
+        $('tabAppearance').classList.toggle('hidden', isChannels);
+        document.querySelectorAll('.modal-tab').forEach(btn => {
+          const active = btn.dataset.tab === tab;
+          btn.className = `modal-tab pb-2 text-xs font-semibold border-b-2 ${
+            active ? 'border-white text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`;
+        });
+      }
+
+      $('btnSettings').addEventListener('click', () => openSettings('channels'));
+      $('btnCloseSettings').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
+      $('settingsModal').addEventListener('click', (e) => {
+        if (e.target === $('settingsModal')) $('settingsModal').classList.add('hidden');
+      });
+      document.querySelectorAll('.modal-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchModalTab(btn.dataset.tab));
+      });
+
+      $('chkTimestamps').addEventListener('change', (e) => {
+        prefs.showTimestamps = e.target.checked;
+        savePrefs();
+        renderAllMessages();
+      });
+      $('chkCompact').addEventListener('change', (e) => {
+        prefs.compact = e.target.checked;
+        savePrefs();
+        renderAllMessages();
+      });
+      $('chkSound').addEventListener('change', (e) => {
+        prefs.sound = e.target.checked;
+        savePrefs();
+      });
+
+      $('btnSaveChannels').addEventListener('click', async () => {
+        prefs.serverUrl = $('inputServerUrl').value.trim();
+        prefs.kickSlug = $('inputKickSlug').value.trim().replace(/^@/, '');
+        prefs.kickChatroomId = $('inputKickRoom').value.trim();
+        prefs.ytVideoId = $('inputYtVideo').value.trim();
+        const ytKey = $('inputYtKey').value.trim();
+        savePrefs();
+
+        const base = getServerBase();
+        if (base && !base.includes('scf.usercontent') && window.location.protocol !== 'file:') {
+          try {
+            const payload = {
+              kickSlug: prefs.kickSlug,
+              kickChatroomId: prefs.kickChatroomId,
+              youtubeVideoId: prefs.ytVideoId
+            };
+            if (ytKey) payload.youtubeApiKey = ytKey;
+
+            const res = await fetch(`${base}/api/config`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+              $('settingsModal').classList.add('hidden');
+              connectLive();
+              showToast('Canales actualizados en el servidor');
+              return;
+            }
+          } catch (_) {}
+          showToast('No se alcanzó el servidor puente');
+        } else {
+          $('settingsModal').classList.add('hidden');
+          showToast('Datos guardados (conecta tu servidor HTTPS para modo real)');
+        }
+      });
+
+      // Carga inicial con 5 mensajes de ejemplo para que no abra vacío
+      function seedInitialDemo() {
+        const now = Date.now();
+        const seeds = [
+          { platform: 'kick', author: 'NachoUY', role: 'vip', color: '#53fc18', text: '¡Buenas! Se ve y se escucha diez puntos por Kick' },
+          { platform: 'youtube', author: 'CamilaPlays', role: 'mod', color: '#60a5fa', text: 'Presente en YouTube también, ¡vamos con el multistream!' },
+          { platform: 'kick', author: 'TomiFPS', role: 'viewer', color: '#38bdf8', text: '¿Qué juego toca hoy?' },
+          { platform: 'youtube', author: 'SofiGG', role: 'vip', color: '#f472b6', text: '¡Éxitos hoy en el directo! 💪', superchat: '$ 150 UYU' },
+          { platform: 'kick', author: 'Mateo99', role: 'viewer', color: '#4ade80', text: 'Saludos desde Canelones, un crack' }
+        ];
+        seeds.forEach((s, i) => {
+          appState.messages.push({
+            id: `seed_${i}`,
+            platform: s.platform,
+            author: s.author,
+            role: s.role,
+            color: s.color,
+            text: s.text,
+            superchat: s.superchat || null,
+            timestamp: new Date(now - (seeds.length - i) * 18000).toISOString()
+          });
+          appState.counts.all += 1;
+          appState.counts[s.platform] += 1;
+        });
+        updateCounters();
+        renderAllMessages();
+      }
+
+      updateModeUI();
+      seedInitialDemo();
+      startDemoLoop();
+    })();
+  </script>
+</body>
+</html>
